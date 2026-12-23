@@ -1,0 +1,11 @@
+fastapi>=0.115.0
+uvicorn>=0.32.0
+httpx>=0.27.0
+pydantic>=2.9.0
+pynput>=1.7.7
+sounddevice>=0.5.0
+numpy>=1.26.0
+scipy>=1.14.0
+pygame>=2.6.0
+edge-tts>=6.1.12
+PyAudioWPatch>=0.2.12; sys_platform == "win32"

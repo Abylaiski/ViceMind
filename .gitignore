@@ -1,0 +1,32 @@
+# Build outputs & binaries
+bridge/target/
+bridge/*.dll
+bridge/*.pdb
+bridge/*.lib
+bridge/*.exp
+bridge/vicemind_bridge.asi
+
+# Third-party SDK bundles (download directly from letilav0/VISE)
+vise-runner/
+vise-sdk/
+
+# Python caches & virtualenvs
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Local runtime state, secrets, logs & voice weights
+.env
+.env.local
+Start_Local_GPU.bat
+engine/*.log
+engine/*.log.err
+gpu_tts_server/models/
+gpu_tts_server/voices/*.wav
+
+# Internal agent workspace metadata
+.agent/
+.DS_Store
+Thumbs.db
