@@ -13,9 +13,9 @@
 
 # ViceMind - Local AI Mod Engine for VISE (RAGE 9)
 
-**ViceMind** is a local-first AI agent and voice orchestration suite built for **[VISE v0.9.8](https://github.com/letilav0/VISE)** (`RAGE 9`) in **Rust**, **Luau**, and **Python**. Command a 4-man armed bodyguard squad (with radar blips, formation follow, and auto-vehicle boarding), execute 55 verified voice actions (including BuckMe bank/stash transfers, AI autopilot, EMP blast, and street riot), run playable AI Director contracts with cash payouts, and talk to uncensored NPCs using local [Ollama](https://ollama.com) + [XTTS-v2](https://huggingface.co/coqui/XTTS-v2) zero-shot voice cloning.
+**ViceMind** is a local-first AI agent and voice orchestration suite built for **[VISE v0.9.8](https://github.com/letilav0/VISE)** (`RAGE 9`) in **Rust**, **Luau**, and **Python**. Command a 4-man armed bodyguard squad (with radar blips, formation follow, and auto-vehicle boarding), receive real in-game phone SMS and incoming calls (`PhoneComms`) plus native HUD hint cards (`GameUI`), execute 62 verified voice actions (BuckMe bank/stash transfers, balance readout, AI autopilot, tactical airstrike, skydive launch, bullet-time, visual filters, EMP blast, street riot), run playable AI Director contracts with cash payouts, and talk to uncensored NPCs using local [Ollama](https://ollama.com) + [XTTS-v2](https://huggingface.co/coqui/XTTS-v2) zero-shot voice cloning.
 
-> **Русский (кратко):** **ViceMind** - локальный RU+EN AI-модпак на базе [VISE v0.9.8](https://github.com/letilav0/VISE) (`RAGE 9`). Отряд телохранителей до 4 бойцов (с синими метками, следованием и посадкой в авто), 55 голосовых команд (включая счёт BuckMe/тайник, автопилот на метку, ЭМ-импульс и бунт), контракты AI-режиссёра с наградами, рация VCPD и клонирование голосов NPC ([XTTS-v2](https://huggingface.co/coqui/XTTS-v2)).
+> **Русский (кратко):** **ViceMind** - локальный RU+EN AI-модпак на базе [VISE v0.9.8](https://github.com/letilav0/VISE) (`RAGE 9`). Отряд телохранителей до 4 бойцов, реальные контакты, SMS и входящие звонки в телефоне персонажа (`PhoneComms`), нативные хинт-карточки (`GameUI`), 62 голосовые команды (BuckMe/тайник/баланс, автопилот, авиаудар, скайдайв, bullet-time, фильтры, ЭМ-импульс, бунт), контракты с наградами, рация VCPD и клонирование голосов ([XTTS-v2](https://huggingface.co/coqui/XTTS-v2)).
 
 ---
 
@@ -36,7 +36,8 @@ flowchart LR
 
 | Module | What it does | In-game hook |
 |---|---|---|
-| **Voice Commander** | 0ms deterministic parser + LLM router for 55 verified RAGE 9 actions (BuckMe bank/wallet/stash cash, weapons/jerrycan, autopilot, EMP blast, hijack, riot mode, anti-heli, parachute, weather, time) | `vicemind_world.luau` + `ALLOWED_ACTIONS` allowlist |
+| **Voice Commander** | 0ms deterministic parser + LLM router for 62 verified RAGE 9 actions (BuckMe bank/wallet/stash + balance readout, airstrike, skydive, bullet-time, visual filters, autopilot, EMP, hijack, riot, weapons/jerrycan) | `vicemind_world.luau` + `ALLOWED_ACTIONS` allowlist |
+| **In-Game Phone & Native HUD** | Live AI contacts (`Carlos`, `Rico`, `VCPD`) delivering real in-game phone SMS, incoming calls, and native corner hint boxes on contract start/payout | `PhoneComms` + `GameUI.hint` (`VISE v0.9.8`) |
 | **Bodyguard Squad & Live NPCs** | Up to 4 armed bodyguards with blue radar blips, auto-follow formation, auto passenger-seat boarding, combat/hold/summon orders, and per-NPC memory isolation | `PED::GET_CLOSEST_PED` + `TASK_FOLLOW` + `NpcDirector` |
 | **VCPD Police Scanner** | Context-aware radio dispatches reacting to wanted level, speed, vehicle state, and cardinal heading with bandpass radio DSP (350-2800 Hz + squelch) | `ai.state` telemetry + `scipy.signal.butter` |
 | **AI Director Contracts & Radio** | Spawns playable hostile ambushes with yellow GPS routes, red enemy blips, live kill counter, automatic cash payout (`+$20k-$100k`), and sarcastic Leonida News Radio | `WorldNav.BlipTracker` + `NpcDirector` + `VISE::_ADD_CASH` |
@@ -50,7 +51,7 @@ flowchart LR
 | Russian + English | **Yes (RU + EN)** | EN / FR / TR | EN only |
 | Local LLM ([Ollama](https://ollama.com)) | **Yes** (+ [Groq](https://console.groq.com) / [OpenRouter](https://openrouter.ai) fallback) | Yes | No (Gemini cloud) |
 | Zero-shot NPC voice cloning | **Yes ([XTTS-v2](https://huggingface.co/coqui/XTTS-v2) + latent cache)** | No (Qwen3-TTS presets) | No (ElevenLabs cloud) |
-| Voice Commander | **Yes (55 actions, 0ms parser + LLM)** | Yes (177 actions) | Basic |
+| Voice Commander | **Yes (62 actions, 0ms parser + LLM)** | Yes (177 actions) | Basic |
 | Squad AI + Contracts + Autopilot + Police DSP | **Yes** | No | No |
 
 ---
@@ -93,7 +94,10 @@ pip install -r requirements.txt
 Hold **`T`** (configurable via `VICEMIND_PTT_KEY` or the dashboard) while in-game to issue voice commands or talk to nearby NPCs.
 
 <details>
-<summary><b>Voice Command Cheat Sheet (55 verified RAGE 9 actions)</b></summary>
+<summary><b>Voice Command Cheat Sheet (62 verified RAGE 9 actions)</b></summary>
+
+- **In-Game Phone & HUD:** check live Cash / BuckMe / Stash balance (`покажи баланс`), trigger incoming call from fixer (`позвони мне`), send in-game SMS (`пришли смс`)
+- **Tactical Powers & Cinema:** 5-shell airstrike on waypoint/enemies (`авиаудар`), +180m skydive launch (`скайдайв`), bullet-time 0.28x + heal (`буллет тайм`), visual filters (`фильтр неон`, `фильтр нуар`, `фильтр ретро`, `убери фильтр`)
 
 - **Wanted & Money (Wallet / BuckMe Bank / Stash):** clear wanted (`снять розыск`), set wanted 1-6 (`дай 3 звезды`), add/remove cash (`добавь 2 миллиона`, `добавь 5 миллионов на buckme`, `добавь миллион в тайник`, `убери 500 тысяч`)
 - **Bodyguard Squad & AI Contracts:** recruit up to 4 armed bodyguards with blue radar blips (`пришли телохранителя`), summon squad (`охрана ко мне`), hold position (`охрана стой`), attack enemies (`охрана в атаку`), start playable contract with GPS + cash reward (`дай контракт`, `сделай засаду`), Leonida News Radio (`включи новости`), clear AI NPCs (`отпусти охрану`)

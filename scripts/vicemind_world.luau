@@ -7,6 +7,51 @@ local NpcDirector = require("npc_director")
 local World = require("world_helpers")
 local Vehicle = require("vehicle_helpers")
 local WorldNav = require("world_nav")
+local ok_ui, GameUI = pcall(require, "game_ui")
+local ok_pc, PhoneComms = pcall(require, "phone_comms")
+
+local phone_contacts: { [string]: any } = {}
+if ok_pc and type(PhoneComms) == "table" and type(PhoneComms.contact) == "function" then
+    local ok_c1, c1 = pcall(PhoneComms.contact, {
+        id = "vicemind_carlos",
+        name = "Карлос",
+        subtitle = "Связной · Контракты",
+        callable = true,
+        textable = true,
+    })
+    if ok_c1 and c1 then phone_contacts.director = c1 end
+
+    local ok_c2, c2 = pcall(PhoneComms.contact, {
+        id = "vicemind_rico",
+        name = "Рико",
+        subtitle = "Командир охраны",
+        callable = true,
+        textable = true,
+    })
+    if ok_c2 and c2 then phone_contacts.squad = c2 end
+
+    local ok_c3, c3 = pcall(PhoneComms.contact, {
+        id = "vicemind_vcpd",
+        name = "VCPD Сканер",
+        subtitle = "Перехват рации",
+        callable = false,
+        textable = true,
+    })
+    if ok_c3 and c3 then phone_contacts.police = c3 end
+end
+
+local function show_hint(title: string, body: string, seconds: number?)
+    if ok_ui and type(GameUI) == "table" and type(GameUI.hint) == "function" then
+        pcall(GameUI.hint, title, body, seconds or 5.5)
+    end
+end
+
+local function push_phone_sms(contact_key: string, text: string)
+    local c = phone_contacts[contact_key] or phone_contacts.director
+    if c and type(c.send_text) == "function" then
+        pcall(function() c:send_text(text) end)
+    end
+end
 
 local WALLET_PATHSET = 0x96F2DE61 -- PATHSET_PLAYER_CURRENCY (on-hand cash)
 local BANK_PATHSET   = 0x545AA73A -- PATHSET_PLAYER_CURRENCY_BANK (BuckMe bank account)
@@ -177,6 +222,8 @@ local function tick_mission_progress()
             end
             add_cash(reward)
             show_subtitle(string.format("[КОНТРАКТ ВЫПОЛНЕН: %s] Награда +$%d!", title, reward), 7000)
+            show_hint("Контракт выполнен", string.format("%s\nНаграда: +$%d", title, reward), 6.5)
+            push_phone_sms("director", string.format("Чистая работа по '%s'. Перевёл тебе +$%d.", title, reward))
             vise.log(string.format("[AI Engine] Mission '%s' completed! Paid +$%d", title, reward))
         end
     end
@@ -841,6 +888,8 @@ local function handle_action(payload: any)
                 blips:add_radius_blip(ex, ey, ez, 22.0, { color = WorldNav.COLORS.RED })
             end)
             vise.log(string.format("[AI Engine] Contract '%s' (%d hostiles, +$%d) marked on GPS at (%.1f, %.1f, %.1f)", last_mission_title, count, reward, ex, ey, ez))
+            show_hint("Новый контракт: " .. last_mission_title, string.format("Целей: %d · Награда: +$%d · Точка на GPS", count, reward), 6.5)
+            push_phone_sms("director", string.format("Наводка: %s. %d вооружённых, точка на GPS. За работу +$%d.", last_mission_title, count, reward))
 
             for i = 1, count do
                 local ang = (i / count) * math.pi * 2.0
@@ -936,6 +985,95 @@ local function handle_action(payload: any)
             end
             vise.log("[AI Engine] EMP blast launched/disabled vehicles: " .. tostring(affected))
         end
+    elseif act == "phone_sms" then
+        local who = tostring(args.contact or "director")
+        local msg = tostring(args.text or "Точка на GPS. Будь на связи.")
+        push_phone_sms(who, msg)
+        show_hint("Входящее SMS", msg, 5.0)
+        vise.log("[AI Engine] Sent in-game phone SMS via " .. who)
+    elseif act == "incoming_call" then
+        local who = tostring(args.contact or "director")
+        local c = phone_contacts[who] or phone_contacts.director
+        if c and type(c.call_incoming) == "function" then
+            pcall(function() c:call_incoming() end)
+            vise.log("[AI Engine] Triggered incoming phone call from " .. who)
+        else
+            show_hint("Входящий вызов", "Связной на линии...", 4.0)
+        end
+    elseif act == "check_balance" then
+        local ped = get_player_ped()
+        local cash_b = add_cash(0, "wallet") or 0
+        local bank_b = add_cash(0, "bank") or 0
+        local stash_b = add_cash(0, "stash") or 0
+        local msg = string.format("Наличные: $%d | BuckMe: $%d | Тайник: $%d", cash_b, bank_b, stash_b)
+        show_hint("Баланс счетов", msg, 6.5)
+        show_subtitle("[БАЛАНС] " .. msg, 6500)
+        vise.log("[AI Engine] Balance check: " .. msg)
+    elseif act == "airstrike" then
+        local ped = get_player_ped()
+        if ped then
+            local tx, ty, tz = get_entity_coords(ped)
+            if ViseHelpers.is_waypoint_active() then
+                local ok_wp, wx, wy, wz = ViseHelpers.get_waypoint_coords()
+                if ok_wp then
+                    tx, ty = wx, wy
+                    tz = WorldNav.resolve_ground_z(wx, wy, wz + 50.0, wz)
+                end
+            elseif #active_hostiles > 0 and vise.native.handle_valid(active_hostiles[1].handle) then
+                tx, ty, tz = get_entity_coords(active_hostiles[1].handle)
+            else
+                local ok_hd, hd = pcall(vise.native.call, "ENTITY::GET_ENTITY_HEADING", "h->f32", ped)
+                local heading = if ok_hd and type(hd) == "number" then hd else 0.0
+                local ax, ay, az = WorldNav.offset_from_heading(tx, ty, tz, heading, 35.0, 0.0)
+                tx, ty = ax, ay
+                tz = WorldNav.resolve_ground_z(ax, ay, az + 20.0, tz)
+            end
+            pcall(World.trigger_lightning)
+            for i = 1, 5 do
+                local ang = (i / 5.0) * math.pi * 2.0
+                local r = if i == 1 then 0.0 else 6.0
+                pcall(vise.native.call, "FIRE::ADD_EXPLOSION", "v3,i32,f32,b,b,f32->", tx + math.cos(ang) * r, ty + math.sin(ang) * r, tz + 0.5, 2, 1.0, true, false, 1.2)
+            end
+            show_hint("Авиаудар нанесён", "Цель накрыта 5 залпами", 4.5)
+            vise.log(string.format("[AI Engine] Tactical airstrike delivered at (%.1f, %.1f, %.1f)", tx, ty, tz))
+        end
+    elseif act == "skydive_launch" then
+        local ped = get_player_ped()
+        if ped then
+            local px, py, pz = get_entity_coords(ped)
+            pcall(ViseHelpers.teleport_entity, ped, px, py, pz + 180.0)
+            show_hint("Скайдайв", "Высота +180м — скажи «парашют» или открой вручную!", 5.0)
+            vise.log("[AI Engine] Launched player +180m for skydive")
+        end
+    elseif act == "bullet_time" then
+        local on = args.enabled ~= false
+        pcall(World.set_time_scale, if on then 0.28 else 1.0)
+        if on then
+            local ped = get_player_ped()
+            if ped then
+                pcall(ViseHelpers.set_entity_health, ped, 200)
+                pcall(ViseHelpers.set_ped_armour_all_zones, ped, 100.0)
+            end
+            show_hint("Bullet-Time", "Тактическое замедление 0.28x активно", 4.0)
+        end
+        vise.log("[AI Engine] Bullet-time -> " .. tostring(on))
+    elseif act == "visual_filter" then
+        local preset = string.lower(tostring(args.preset or "clear"))
+        if preset == "clear" or preset == "normal" or preset == "off" then
+            pcall(vise.native.call, "GRAPHICS::CLEAR_TIMECYCLE_MODIFIER", "->")
+            show_hint("Визуальный фильтр", "Обычная картинка восстановлена", 3.5)
+        else
+            local map: { [string]: string } = {
+                neon = "MP_Arena_theme_night",
+                night = "NG_filmic01",
+                retro = "NG_filmic04",
+                noir = "NG_blackout",
+            }
+            local mod_name = map[preset] or preset
+            pcall(vise.native.call, "GRAPHICS::SET_TIMECYCLE_MODIFIER", "s->", mod_name)
+            show_hint("Визуальный фильтр", "Активирован режим: " .. preset, 4.0)
+        end
+        vise.log("[AI Engine] Visual filter -> " .. preset)
     elseif act == "riot_mode" then
         local ped = get_player_ped()
         if ped then
@@ -1054,4 +1192,4 @@ vise.on_unload(function()
     table.clear(active_hostiles)
 end)
 
-vise.log("[AI Engine] vicemind_world.luau v4.0 (55 verified RAGE 9 commands: real bodyguard squad + contracts + autopilot + EMP + riot) loaded!")
+vise.log("[AI Engine] vicemind_world.luau v5.0 (62 verified RAGE 9 commands: PhoneComms SMS/calls + GameUI hints + squad + contracts + autopilot + airstrike + skydive) loaded!")

@@ -29,6 +29,8 @@ ALLOWED_ACTIONS: frozenset[str] = frozenset({
     "destroy_heli", "recruit_nearest_npc", "spawn_companion", "spawn_hostiles",
     "summon_squad", "squad_hold", "autopilot_waypoint", "autopilot_cruise",
     "autopilot_stop", "enter_nearest_vehicle", "emp_blast", "riot_mode",
+    "phone_sms", "incoming_call", "check_balance", "airstrike",
+    "skydive_launch", "bullet_time", "visual_filter",
     "npc_behavior", "clear_ai_npcs",
 })
 
@@ -98,6 +100,13 @@ COMMANDER_SYSTEM = """Ты — строгий роутер команд и го�
 - autopilot_stop: {} (отключить автопилот)
 - enter_nearest_vehicle: {} (мгновенно сесть за руль ближайшей уличной машины)
 - emp_blast: {} (ЭМ-импульс: глушит и отбрасывает ближайшие машины/копов)
+- phone_sms: {"contact": "director"|"squad"|"police", "text": "текст SMS"} (отправить реальное SMS в телефон игрока)
+- incoming_call: {"contact": "director"|"squad"} (входящий звонок на телефон от связного/охраны)
+- check_balance: {} (показать реальный баланс наличных, BuckMe и тайника)
+- airstrike: {} (авиаудар по метке на карте или по активным врагам)
+- skydive_launch: {} (подбросить героя на +180м для прыжка с парашютом)
+- bullet_time: {"enabled": true|false} (тактическое замедление боя 0.28x + хил)
+- visual_filter: {"preset": "neon"|"night"|"retro"|"noir"|"clear"} (кинофильтр картинки)
 - riot_mode: {} (уличный бунт: вооружает прохожих вокруг)
 - clear_ai_npcs: {}
 
@@ -413,6 +422,27 @@ class ViceMindEngine:
             return ("enter_nearest_vehicle", {}, "Сажусь в ближайшую машину!")
         if any(w in t for w in ("эм импульс", "эм-импульс", "эми ", "разбросай машин", "выруби копов вокруг", "импульс")):
             return ("emp_blast", {}, "ЭМ-импульс активирован!")
+        if any(w in t for w in ("сколько денег", "покажи баланс", "проверь баланс", "мой баланс", "баланс сч")):
+            return ("check_balance", {}, "Проверяю баланс наличных, BuckMe и тайника!")
+        if any(w in t for w in ("позвони мне", "входящий звонок", "пусть позвонит", "звонок от связного")):
+            return ("incoming_call", {"contact": "director"}, "Входящий вызов от Карлоса на твой телефон!")
+        if any(w in t for w in ("пришли смс", "отправь смс", "напиши смс", "сообщение в телефон")):
+            return ("phone_sms", {"contact": "director", "text": "Карлос на связи. Точки в городе активны — скажи «дай контракт»."}, "Отправил SMS от Карлоса в телефон!")
+        if any(w in t for w in ("авиаудар", "орбитальный удар", "накрой точку", "бомбардировк", "удар с воздуха")):
+            return ("airstrike", {}, "Наношу тактический авиаудар по цели!")
+        if any(w in t for w in ("скайдайв", "подбрось в небо", "прыжок с неба", "взлететь высоко")):
+            return ("skydive_launch", {}, "Запускаю тебя на 180 метров — готовь парашют!")
+        if any(w in t for w in ("буллет тайм", "булет тайм", "режим матрицы", "матрица")):
+            on = not any(w in t for w in ("выкл", "откл", "убер"))
+            return ("bullet_time", {"enabled": on}, "Режим Bullet-Time включён!" if on else "Обычная скорость времени.")
+        if any(w in t for w in ("фильтр неон", "неоновый фильтр", "киберпанк фильтр")):
+            return ("visual_filter", {"preset": "neon"}, "Включаю неоновый фильтр!")
+        if any(w in t for w in ("нуар фильтр", "фильтр нуар", "черно белый", "чёрно белый")):
+            return ("visual_filter", {"preset": "noir"}, "Включаю нуар-фильтр!")
+        if any(w in t for w in ("ретро фильтр", "фильтр ретро", "винтаж")):
+            return ("visual_filter", {"preset": "retro"}, "Включаю ретро-фильтр!")
+        if any(w in t for w in ("убери фильтр", "обычный экран", "сбрось фильтр", "выключи фильтр")):
+            return ("visual_filter", {"preset": "clear"}, "Обычная картинка восстановлена.")
         if any(w in t for w in ("бунт", "уличная война", "беспорядк", "вооружи прохож")):
             return ("riot_mode", {}, "Уличный бунт запущен — прохожие вооружены!")
         if any(w in t for w in ("спавн", "заспавн")) and any(w in t for w in ("машин", "тачк", "суперкар", "авто", "байк", "мотоц")):

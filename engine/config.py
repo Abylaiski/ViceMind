@@ -138,11 +138,15 @@ class EngineConfig:
         _load_dotenv()
         local_url = _get_secret("OLLAMA_URL", _get_secret("GPU3060_OLLAMA_LOCAL_URL", "http://127.0.0.1:11434")).rstrip("/")
         lan_ip = _get_secret("GPU3060_LAN_IP", "").strip()
+        eco_raw = _get_secret("OLLAMA_FALLBACK_URL", _get_secret("ECO_SRV_LOCAL_OPENAI_BASE_URL", "http://127.0.0.1:11436")).strip()
+        eco_url = eco_raw.removesuffix("/v1").rstrip("/")
         urls = [local_url]
         if lan_ip:
             lan_url = f"http://{lan_ip}:11434"
             if lan_url not in urls:
                 urls.append(lan_url)
+        if eco_url and eco_url not in urls:
+            urls.append(eco_url)
 
         return cls(
             bridge_url=_get_secret("VICEMIND_BRIDGE_URL", "http://127.0.0.1:9966").rstrip("/"),
